@@ -1,0 +1,908 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Barber Shop - Reservas</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body, html {
+            width: 100%; min-height: 100%; overflow-x: hidden;
+            font-family: Arial, sans-serif; background: #000; color: #fff;
+        }
+        .video-fondo {
+            position: fixed; top: 50%; left: 50%; min-width: 100%; min-height: 100%;
+            width: auto; height: auto; z-index: 1; transform: translate(-50%, -50%);
+            object-fit: cover; transition: filter 1.5s ease;
+        }
+        .capa-oscura {
+            position: fixed; inset: 0; background: rgba(0,0,0,.6); z-index: 2;
+            opacity: 0; transition: opacity 1.5s ease; pointer-events: none;
+        }
+        #interfaz-intro {
+            position: fixed; inset: 0; display: flex; flex-direction: column; justify-content: center;
+            align-items: center; z-index: 3; opacity: 0; transform: scale(.95);
+            transition: opacity 1.5s ease, transform 1.5s ease; pointer-events: none;
+            text-align: center; padding: 20px;
+        }
+        #interfaz-intro h1 {
+            font-size: clamp(2rem, 7vw, 4.8rem); letter-spacing: 6px; margin-bottom: 22px;
+            text-shadow: 0 0 25px rgba(0,225,255,.75);
+        }
+        .btn-entrar, .btn-reservar, .btn-admin, .btn-confirmar, .btn-secundario, .btn-peligro {
+            border: 2px solid #00f0ff; background: transparent; color: #00f0ff;
+            cursor: pointer; font-weight: 800; letter-spacing: 2px; border-radius: 8px;
+            transition: .25s ease; text-transform: uppercase;
+        }
+        .btn-entrar { padding: 15px 42px; font-size: 1.25rem; }
+        .btn-entrar:hover, .btn-reservar:hover, .btn-admin:hover, .btn-secundario:hover {
+            background: #00f0ff; color: #000; box-shadow: 0 0 22px rgba(0,240,255,.6);
+        }
+        #btn-musica {
+            position: fixed; top: 18px; right: 18px; z-index: 10; width: 46px; height: 46px;
+            border-radius: 50%; border: 1px solid rgba(0,240,255,.4); background: rgba(0,0,0,.18);
+            color: rgba(0,240,255,.75); cursor: pointer; display: none; align-items: center;
+            justify-content: center; backdrop-filter: blur(10px); font-size: 0; opacity: .55;
+        }
+        #btn-musica::before { content: '♪'; font-size: 20px; }
+        #btn-musica:hover { opacity: 1; border-color: #00f0ff; box-shadow: 0 0 18px rgba(0,240,255,.4); }
+        .top-admin { position: fixed; bottom: 16px; left: 16px; z-index: 11; display: none; gap: 10px; }
+        .btn-admin { width: 42px; height: 42px; border-radius: 50%; padding: 0; background: rgba(0,0,0,.08); backdrop-filter: blur(8px); font-size: 0; opacity: .22; border-color: rgba(0,240,255,.35); }
+        .btn-admin::before { content: '⚙'; font-size: 18px; color: #00f0ff; }
+        .btn-admin:hover { opacity: 1; }
+        #seccion-cortes {
+            position: relative; z-index: 4; width: 100%; min-height: 100vh; display: flex;
+            flex-direction: column; align-items: center; padding: 70px 18px;
+            background: rgba(10,10,15,.91); opacity: 0; visibility: hidden;
+            transition: opacity 1.5s ease, visibility 1.5s ease;
+        }
+        .mostrar-capa { opacity: 1; }
+        .mostrar-intro { opacity: 1 !important; transform: scale(1) !important; pointer-events: auto !important; }
+        .mostrar-cortes { opacity: 1 !important; visibility: visible !important; }
+        .desenfocar-video { filter: blur(8px) brightness(.4); }
+        .titulo-cortes {
+            font-size: clamp(3rem, 6vw, 5rem);
+            color: #ff0055;
+            text-shadow: 0 0 25px #ff0055;
+            letter-spacing: 4px;
+            text-align: center;
+            width: 100%;
+            line-height: 1;
+        }
+        .subtitulo-cortes {
+            color: #aaa;
+            text-align: center;
+            margin-top: 12px;
+            margin-bottom: 0;
+            font-size: clamp(1rem, 1.5vw, 1.2rem);
+        }
+        .panel-publico {
+            width: min(1150px, 100%); display: grid; grid-template-columns: repeat(auto-fit, minmax(240px,1fr));
+            gap: 18px; margin-bottom: 35px;
+        }
+        .barber-publico {
+            background: linear-gradient(135deg, rgba(21,21,32,.95), rgba(8,8,14,.95));
+            border: 1px solid #252535; border-radius: 12px; padding: 18px; box-shadow: 0 10px 20px rgba(0,0,0,.45);
+            text-align: center;
+        }
+        .barber-publico h3 { color: #fff; margin-bottom: 9px; letter-spacing: 1px; text-align: center; }
+        .estado { display: flex; align-items: center; justify-content: center; text-align: center; gap: 8px; font-weight: 800; margin-bottom: 10px; width: 100%; }
+        .punto { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+        .activo { color: #4dff88; } .activo .punto { background: #4dff88; box-shadow: 0 0 12px #4dff88; }
+        .inactivo { color: #ff3d6e; } .inactivo .punto { background: #ff3d6e; box-shadow: 0 0 12px #ff3d6e; }
+        .horario { color: #bbb; font-size: .92rem; line-height: 1.45; text-align: center; }
+        .contenedor-cards { display: flex; flex-wrap: wrap; justify-content: center; gap: 28px; max-width: 1200px; width: 100%; }
+        .card-corte {
+            background: #151520; border: 1px solid #252535; border-radius: 12px; width: 290px; overflow: hidden;
+            box-shadow: 0 12px 25px rgba(0,0,0,.55); transition: .25s ease;
+        }
+        .card-corte:hover { transform: translateY(-5px); border-color: #00f0ff; }
+        .foto-corte { width: 100%; height: 245px; object-fit: cover; display: block; background: #2a2a35; }
+        .info-corte { padding: 20px; }
+        .info-corte h4 { font-size: 1.28rem; margin-bottom: 8px; letter-spacing: 1px; }
+        .precio { color: #00f0ff; font-size: 1.35rem; font-weight: 900; margin: 8px 0 10px; text-shadow: 0 0 12px rgba(0,240,255,.4); }
+        .info-corte p { color: #aaa; font-size: .9rem; line-height: 1.45; }
+        .btn-reservar { margin-top: 15px; width: 100%; padding: 12px; }
+        .btn-peligro { border-color: #ff0055; color: #fff; background: #ff0055; }
+        .btn-peligro:hover { background: #c90043; border-color: #c90043; }
+        .modal {
+            position: fixed; inset: 0; background: rgba(0,0,0,.78); z-index: 30; display: none;
+            justify-content: center; align-items: center; padding: 18px;
+        }
+        #modalMensaje { z-index: 50; background: rgba(0,0,0,.55); }
+        .mensaje-centro { text-align: center; border: 1px solid #00f0ff; box-shadow: 0 0 30px rgba(0,240,255,.35); background: linear-gradient(135deg,#151520,#08080e); max-width: 430px; }
+        .mensaje-centro h3 { color:#ff0055; text-shadow:0 0 12px rgba(255,0,85,.5); }
+        .reserva-item { margin-top: 12px; padding: 12px; border: 1px solid #2c2c3e; border-radius: 10px; background: rgba(0,0,0,.22); }
+        .reserva-item b { color:#00f0ff; }
+        .estado-reserva { display:inline-block; margin-top: 6px; font-weight: 900; color:#4dff88; }
+        .modal.mostrar-modal { display: flex; }
+        .caja-modal {
+            background: #151520; border: 1px solid #00f0ff; border-radius: 12px;
+            width: 100%; max-width: 470px; padding: 24px; box-shadow: 0 0 28px rgba(0,240,255,.35); position: relative;
+            max-height: 92vh; overflow-y: auto;
+        }
+        .caja-modal.admin { max-width: 900px; }
+        .caja-modal h3 { color: #ff0055; text-align: center; letter-spacing: 2px; margin-bottom: 10px; }
+        .cerrar-modal { position: absolute; top: 8px; right: 14px; background: transparent; border: 0; color: #fff; font-size: 2rem; cursor: pointer; }
+        label { display: block; margin: 12px 0 6px; font-weight: 800; font-size: .88rem; }
+        input, select, textarea {
+            width: 100%; padding: 12px; border-radius: 6px; border: 1px solid #333; background: #090910;
+            color: #fff; outline: none;
+        }
+        input:focus, select:focus, textarea:focus { border-color: #00f0ff; }
+        .btn-confirmar { width: 100%; margin-top: 18px; padding: 13px; border-color: #ff0055; background: #ff0055; color: #fff; }
+        .btn-secundario { padding: 11px 14px; margin-top: 12px; }
+        .admin-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(250px,1fr)); gap: 16px; margin-top: 14px; }
+        .admin-card { border: 1px solid #2c2c3e; border-radius: 10px; padding: 15px; background: #0d0d15; }
+        .admin-card h4 { color: #00f0ff; margin-bottom: 8px; }
+        .fila { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+        .mensaje { color: #aaa; text-align: center; margin: 8px 0 12px; font-size: .92rem; }
+        .oculto { display: none !important; }
+
+        .app-layout {
+            width: min(1280px, 100%);
+            display: grid;
+            grid-template-columns: 300px minmax(0, 1fr);
+            gap: 28px;
+            align-items: start;
+        }
+        .sidebar-barberos {
+            position: sticky;
+            top: 25px;
+            min-height: calc(100vh - 120px);
+            border: 1px solid rgba(0,240,255,.28);
+            background: linear-gradient(180deg, rgba(12,12,20,.94), rgba(5,5,9,.96));
+            border-radius: 18px;
+            padding: 22px;
+            box-shadow: 0 0 28px rgba(0,240,255,.12);
+        }
+        .logo-barber {
+            width: 70px; height: 70px; border-radius: 50%; display: grid; place-items: center;
+            border: 2px solid #00f0ff; color: #00f0ff; font-size: 2rem;
+            box-shadow: 0 0 22px rgba(0,240,255,.35); margin-bottom: 18px;
+        }
+        .sidebar-barberos h2 { color:#ff0055; letter-spacing:3px; text-shadow:0 0 14px rgba(255,0,85,.6); }
+        .sidebar-barberos > p { color:#aaa; font-size:.9rem; margin: 8px 0 18px; line-height:1.45; }
+        .contenido-cortes {
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            width: 100%;
+        }
+        .encabezado-cortes {
+            width: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            gap: 18px;
+            margin-bottom: 35px;
+        }
+        .encabezado-cortes > div {
+            width: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+        .sidebar-barberos .panel-publico { display:flex; flex-direction:column; gap:14px; margin:0; width:100%; }
+        .sidebar-barberos .barber-publico { padding:15px; border-color:rgba(0,240,255,.18); }
+        .sidebar-barberos .barber-publico h3 { font-size:1.2rem; }
+        .contenido-cortes .contenedor-cards {
+            display:grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 26px; max-width:none;
+        }
+        .contenido-cortes .card-corte { width:100%; min-height: 100%; display:flex; flex-direction:column; }
+        .contenido-cortes .info-corte { display:flex; flex-direction:column; flex:1; }
+        .contenido-cortes .info-corte p { min-height: 68px; }
+        .contenido-cortes .btn-reservar { margin-top:auto; }
+        .acciones-modal { display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-top:18px; }
+        .btn-accion { width:100%; padding:13px; border-radius:8px; font-weight:900; letter-spacing:1.5px; cursor:pointer; }
+        @media (max-width: 850px) {
+            .app-layout { grid-template-columns: 1fr; }
+            .sidebar-barberos { position:relative; top:0; min-height:auto; }
+            .encabezado-cortes { text-align:center; justify-content:center; }
+        }
+        @media (max-width: 560px) { .fila { grid-template-columns: 1fr; } .top-admin { top: 75px; } }
+
+        /* Entrada inspirada en LEVEL URBAN: logo 3D manipulable y botón minimalista */
+        .logo-wrapper-barber {
+            position: relative;
+            width: clamp(190px, 25vw, 310px);
+            height: clamp(190px, 25vw, 310px);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-bottom: 24px;
+            perspective: 1000px;
+            cursor: grab;
+            touch-action: none;
+        }
+        .logo-wrapper-barber:active { cursor: grabbing; }
+        .logo-wrapper-barber img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            pointer-events: none;
+            transform-style: preserve-3d;
+            filter: drop-shadow(0 15px 25px rgba(0,0,0,.35));
+            will-change: transform;
+        }
+        .btn-entrar {
+            padding: 8px 24px;
+            border: 0;
+            border-radius: 0;
+            background: transparent;
+            color: #fff;
+            font-size: clamp(1.7rem, 4vw, 2.3rem);
+            font-weight: 900;
+            letter-spacing: 5px;
+            transition: transform .2s ease, opacity .2s ease;
+            box-shadow: none;
+        }
+        .btn-entrar:hover {
+            transform: scale(1.06);
+            opacity: .72;
+            background: transparent;
+            color: #fff;
+            box-shadow: none;
+        }
+
+        /* Catálogo de cortes con estética editorial/minimalista de la tienda */
+        #seccion-cortes {
+            background: #e8e8e8;
+            color: #111;
+        }
+        .sidebar-barberos {
+            border: 1px solid rgba(0,0,0,.08);
+            background: #f4f4f4;
+            border-radius: 2px;
+            box-shadow: none;
+        }
+        .logo-barber {
+            border: 0;
+            border-radius: 0;
+            color: #111;
+            box-shadow: none;
+            background: transparent;
+        }
+        .sidebar-barberos h2 {
+            color: #111;
+            text-shadow: none;
+            letter-spacing: 3px;
+        }
+        .sidebar-barberos > p { color: #555; }
+        .sidebar-barberos .barber-publico {
+            background: #e9e9e9;
+            border: 1px solid rgba(0,0,0,.08);
+            border-radius: 2px;
+            box-shadow: none;
+        }
+        .sidebar-barberos .barber-publico h3 { color: #111; }
+        .horario { color: #555; }
+        .titulo-cortes {
+            color: #111;
+            text-shadow: none;
+            letter-spacing: 3px;
+            font-weight: 900;
+        }
+        .subtitulo-cortes { color: #666; }
+        .contenido-cortes .contenedor-cards {
+            grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+            gap: 38px 26px;
+        }
+        .contenido-cortes .card-corte {
+            background: transparent;
+            border: 0;
+            border-radius: 0;
+            box-shadow: none;
+            overflow: visible;
+            color: #111;
+            transition: transform .3s ease;
+        }
+        .contenido-cortes .card-corte:hover {
+            transform: translateY(-5px);
+            border: 0;
+        }
+        .foto-corte {
+            height: clamp(270px, 27vw, 360px);
+            object-fit: contain;
+            padding: 18px;
+            background: #f2f2f2;
+            border: 1px solid rgba(0,0,0,.06);
+        }
+        .contenido-cortes .info-corte { padding: 14px 2px 4px; }
+        .info-corte h4 {
+            color: #111;
+            font-size: .98rem;
+            letter-spacing: 1px;
+            font-weight: 800;
+        }
+        .precio {
+            color: #555;
+            text-shadow: none;
+            font-size: .95rem;
+            font-weight: 700;
+            margin: 5px 0 10px;
+        }
+        .info-corte p { color: #666; }
+        .btn-reservar {
+            border: 1px solid #111;
+            background: rgba(255,255,255,.3);
+            color: #111;
+            border-radius: 2px;
+            letter-spacing: 1.5px;
+        }
+        .btn-reservar:hover, .btn-secundario:hover {
+            background: #111;
+            color: #fff;
+            box-shadow: none;
+        }
+        .btn-peligro {
+            background: #222;
+            color: #fff;
+            border-color: #222;
+        }
+        .btn-peligro:hover { background: #444; border-color: #444; }
+        @media (max-width: 600px) {
+            .logo-wrapper-barber { width: min(220px, 58vw); height: min(220px, 58vw); }
+            .contenido-cortes .contenedor-cards { grid-template-columns: 1fr; gap: 30px; }
+            .foto-corte { height: min(78vw, 360px); }
+        }
+
+
+        /* Rediseño visual exclusivo del modal de reservas. No altera textos ni lógica. */
+        #modalReserva {
+            background: rgba(0, 0, 0, .72);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            padding: 22px;
+        }
+        #modalReserva .caja-modal {
+            width: min(650px, 100%);
+            max-width: 650px;
+            max-height: 92vh;
+            overflow-y: auto;
+            padding: 34px 38px 32px;
+            color: #f5f5f5;
+            background: rgba(58, 58, 58, .97);
+            border: 1px solid rgba(255,255,255,.14);
+            border-radius: 5px;
+            box-shadow: 0 22px 65px rgba(0,0,0,.5);
+        }
+        #modalReserva .cerrar-modal {
+            top: 13px;
+            right: 17px;
+            color: #ddd;
+            font-size: 2rem;
+            font-weight: 300;
+            line-height: 1;
+            transition: color .2s ease, transform .2s ease;
+        }
+        #modalReserva .cerrar-modal:hover { color: #fff; transform: scale(1.1); }
+        #modalReserva #tituloReserva {
+            margin: 0 38px 12px 0;
+            color: #fff;
+            text-align: left;
+            font-size: clamp(1.5rem, 4vw, 2rem);
+            line-height: 1.15;
+            letter-spacing: 1px;
+            font-weight: 900;
+            text-shadow: none;
+        }
+        #modalReserva #corteSeleccionado {
+            margin: 0 0 23px;
+            padding: 0 0 19px;
+            color: #c9c9c9;
+            text-align: left;
+            font-size: .98rem;
+            border-bottom: 1px solid rgba(255,255,255,.16);
+        }
+        #modalReserva label {
+            display: block;
+            margin: 17px 0 8px;
+            color: #f0f0f0;
+            font-size: .78rem;
+            font-weight: 800;
+            letter-spacing: .6px;
+            text-transform: uppercase;
+        }
+        #modalReserva input,
+        #modalReserva select,
+        #modalReserva textarea {
+            width: 100%;
+            min-height: 47px;
+            padding: 12px 14px;
+            color: #fff;
+            background: rgba(17,17,17,.68);
+            border: 1px solid rgba(255,255,255,.23);
+            border-radius: 4px;
+            outline: none;
+            font-size: .94rem;
+        }
+        #modalReserva input::placeholder { color: #aaa; }
+        #modalReserva input:focus,
+        #modalReserva select:focus,
+        #modalReserva textarea:focus {
+            border-color: rgba(255,255,255,.75);
+            box-shadow: 0 0 0 2px rgba(255,255,255,.06);
+        }
+        #modalReserva .fila { grid-template-columns: 1fr 1fr; gap: 14px; }
+        #modalReserva .btn-confirmar {
+            min-height: 54px;
+            margin-top: 25px;
+            padding: 14px 18px;
+            color: #111;
+            background: #e5e5e5;
+            border: 1px solid #e5e5e5;
+            border-radius: 4px;
+            font-size: .88rem;
+            font-weight: 900;
+            letter-spacing: 1.6px;
+            transition: background .2s ease, color .2s ease, transform .2s ease;
+        }
+        #modalReserva .btn-confirmar:hover {
+            color: #fff;
+            background: #292929;
+            border-color: #aaa;
+            transform: translateY(-1px);
+        }
+        @media (max-width: 560px) {
+            #modalReserva { padding: 12px; }
+            #modalReserva .caja-modal { padding: 28px 22px 24px; max-height: 94vh; }
+            #modalReserva .fila { grid-template-columns: 1fr; gap: 0; }
+            #modalReserva #tituloReserva { font-size: 1.45rem; }
+        }
+
+    </style>
+</head>
+<body>
+    <video class="video-fondo" id="miVideo" autoplay loop playsinline muted>
+        <source src="fondo1.mp4" type="video/mp4">
+    </video>
+    <audio id="miMusica" loop>
+        <source src="cancion3.mp3" type="audio/mpeg">
+    </audio>
+
+    <button id="btn-musica" title="Pausar o reproducir música">MÚSICA</button>
+    <div class="top-admin" id="topAdmin"><button class="btn-admin" id="abrirAdmin" title="Panel privado"></button></div>
+    <div class="capa-oscura" id="filtro"></div>
+
+    <div id="interfaz-intro">
+        <div class="logo-wrapper-barber" id="logoWrapper">
+            <img src="gorila.png" alt="Logo Barber Shop" id="mainLogoImg">
+        </div>
+        <button class="btn-entrar" id="btnEnter">ENTER</button>
+    </div>
+
+    <main id="seccion-cortes">
+        <div class="app-layout">
+            <aside class="sidebar-barberos">
+                <div class="logo-barber">✂</div>
+                <h2>BARBEROS</h2>
+                <p>Elige quién te atenderá y mira si está activo.</p>
+                <section class="panel-publico" id="listaBarberosPublico"></section>
+            </aside>
+
+            <section class="contenido-cortes">
+                <div class="encabezado-cortes">
+                    <div>
+                        <h2 class="titulo-cortes">NUESTROS CORTES</h2>
+                        <p class="subtitulo-cortes">Descripciones visibles, precios y reservas rápidas</p>
+                    </div>
+                </div>
+                <section class="contenedor-cards" id="listaCortes"></section>
+            </section>
+        </div>
+    </main>
+
+    <div class="modal" id="modalReserva">
+        <div class="caja-modal">
+            <button class="cerrar-modal" data-cerrar="modalReserva">&times;</button>
+            <h3 id="tituloReserva">RESERVAR CORTE</h3>
+            <p class="mensaje" id="corteSeleccionado">Corte seleccionado</p>
+            <form id="formReserva">
+                <label for="nombre">Nombre</label>
+                <input type="text" id="nombre" placeholder="Escribe tu nombre" required>
+                <label for="apellido">Apellido</label>
+                <input type="text" id="apellido" placeholder="Escribe tu apellido" required>
+                <label for="barberoReserva">Elige tu barbero</label>
+                <select id="barberoReserva" required></select>
+                <div class="fila">
+                    <div>
+                        <label for="fecha">Fecha del corte</label>
+                        <input type="date" id="fecha" required>
+                    </div>
+                    <div>
+                        <label for="hora">Hora del corte</label>
+                        <input type="time" id="hora" required>
+                    </div>
+                </div>
+                <button type="submit" class="btn-confirmar">CONFIRMAR RESERVA</button>
+            </form>
+        </div>
+    </div>
+
+    <div class="modal" id="modalMensaje">
+        <div class="caja-modal mensaje-centro">
+            <h3 id="mensajeTitulo">AVISO</h3>
+            <p class="mensaje" id="mensajeTexto"></p>
+            <button class="btn-confirmar" id="btnCerrarMensaje" type="button">OK</button>
+        </div>
+    </div>
+
+    <div class="modal" id="modalCancelacion">
+        <div class="caja-modal mensaje-centro">
+            <h3>⚠ CANCELAR RESERVACIÓN</h3>
+            <p class="mensaje">Para cancelar la reservación se cobrará un cargo administrativo de <b>$2.00 USD</b> por reservación.</p>
+            <p class="mensaje">¿Deseas continuar?</p>
+            <div class="acciones-modal">
+                <button class="btn-peligro btn-accion" id="btnConfirmarCancelacion" type="button">CONFIRMAR</button>
+                <button class="btn-secundario btn-accion" id="btnVolverCancelacion" type="button">CANCELAR</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="modal" id="modalAdmin">
+        <div class="caja-modal admin">
+            <button class="cerrar-modal" data-cerrar="modalAdmin">&times;</button>
+            <h3>PANEL ADMIN / BARBEROS</h3>
+            <div id="loginAdmin">
+                <p class="mensaje">Panel privado. El dueño puede crear barberos; cada barbero solo ve sus reservas y su horario.</p>
+                <label>Usuario</label><input type="text" id="userLogin" placeholder="Usuario">
+                <label>Contraseña</label><input type="password" id="passLogin" placeholder="Contraseña">
+                <button class="btn-confirmar" id="btnLoginAdmin" type="button">ENTRAR</button>
+            </div>
+
+            <div id="panelAdminContenido" class="oculto">
+                <p class="mensaje" id="adminBienvenida"></p>
+                <div id="crearBarberoBox">
+                    <h3>CREAR BARBERO</h3>
+                    <div class="fila">
+                        <div><label>Nombre del barbero</label><input id="nuevoNombre" placeholder="Ej: Kevin"></div>
+                        <div><label>Usuario</label><input id="nuevoUsuario" placeholder="Ej: kevin"></div>
+                    </div>
+                    <label>Contraseña</label><input id="nuevoPass" placeholder="Ej: 1234">
+                    <button class="btn-secundario" id="btnCrearBarbero" type="button">CREAR USUARIO</button>
+                </div>
+                <div class="admin-grid" id="adminBarberos"></div>
+                <button class="btn-peligro btn-reservar" id="btnCerrarSesion" type="button">CERRAR SESIÓN</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+
+        // Movimiento 3D del logo inspirado en la pantalla de entrada de LEVEL URBAN.
+        const logoWrapper = document.getElementById('logoWrapper');
+        const logoImg = document.getElementById('mainLogoImg');
+        let logoDragging = false;
+        let logoStartX = 0, logoStartY = 0;
+        let logoAutoY = 0, logoTargetX = 0, logoTargetY = 0;
+
+        function logoPointerDown(e) {
+            logoDragging = true;
+            logoStartX = e.clientX;
+            logoStartY = e.clientY;
+            if (logoWrapper.setPointerCapture) logoWrapper.setPointerCapture(e.pointerId);
+        }
+        function logoPointerMove(e) {
+            if (!logoDragging) return;
+            logoTargetY += (e.clientX - logoStartX) * 0.65;
+            logoTargetX -= (e.clientY - logoStartY) * 0.65;
+            logoStartX = e.clientX;
+            logoStartY = e.clientY;
+        }
+        function logoPointerUp() { logoDragging = false; }
+
+        function animateBarberLogo() {
+            if (!logoDragging) {
+                logoAutoY += 0.45;
+                logoTargetY += (logoAutoY - logoTargetY) * 0.025;
+                logoTargetX = Math.sin(Date.now() * 0.0018) * 7;
+            }
+            const currentX = Number(logoImg.dataset.rx || 0);
+            const currentY = Number(logoImg.dataset.ry || 0);
+            const nextX = currentX + (logoTargetX - currentX) * 0.12;
+            const nextY = currentY + (logoTargetY - currentY) * 0.12;
+            logoImg.dataset.rx = nextX;
+            logoImg.dataset.ry = nextY;
+            logoImg.style.transform = `rotateX(${nextX}deg) rotateY(${nextY}deg)`;
+            requestAnimationFrame(animateBarberLogo);
+        }
+        logoWrapper.addEventListener('pointerdown', logoPointerDown);
+        logoWrapper.addEventListener('pointermove', logoPointerMove);
+        logoWrapper.addEventListener('pointerup', logoPointerUp);
+        logoWrapper.addEventListener('pointercancel', logoPointerUp);
+        animateBarberLogo();
+
+        const STORAGE_BARBERS = 'barberShop_barberos_v1';
+        const STORAGE_RESERVAS = 'barberShop_reservas_v1';
+        const STORAGE_SESSION = 'barberShop_sesion_v1';
+
+        const cortes = [
+            { id: 'taper', nombre: 'TAPER FADE', precio: 5, img: 'taper fade.jpg', desc: 'Un desvanecimiento limpio en patillas y nuca, ideal para mantener textura o volumen arriba' },
+            { id: 'mullet', nombre: 'MULLET', precio: 5, img: 'mullet.png', desc: 'Estilo retro con laterales cortos, frente definido y parte posterior más larga con textura' },
+            { id: 'francesa', nombre: 'FRANCESA CLARA', precio: 5, img: 'francesa clara.jpg', desc: 'Corte clásico, elegante y pulcro con disminución sutil y acabado formal' },
+            { id: 'francesa', nombre: 'CROP TEXTURIZADO', precio: 5, img: 'CROP TEXTURIZADO.png', desc: 'Corte moderno con textura marcada en la parte superior, flequillo corto y laterales degradados. Ideal para quienes buscan un estilo fresco, juvenil y fácil de mantener' },
+            { id: 'francesa', nombre: 'BURST FADE', precio: 5, img: 'BURST FADE.png', desc: 'Degradado semicircular alrededor de las orejas que se conecta con una parte posterior más larga. Perfecto para quienes buscan un estilo moderno, llamativo y con mucha personalidad' },
+            { id: 'francesa', nombre: 'LOW TAPER', precio: 5, img: 'LOW TAPER.png', desc: 'Degradado bajo y sutil en patillas y nuca, conservando el volumen natural del cabello. Ideal para quienes prefieren un acabado limpio, elegante y versátil para cualquier ocasiónS' }
+        ];
+
+        const barberosIniciales = [
+            { id: 'b1', nombre: 'Carlos', usuario: 'carlos', pass: '1234', activo: true, horario: 'Lunes a sábado de 8:00 AM a 5:00 PM' },
+            { id: 'b2', nombre: 'Kevin', usuario: 'kevin', pass: '1234', activo: false, horario: 'Martes y jueves de 8:00 AM a 12:00 PM' }
+        ];
+
+        const video = document.getElementById('miVideo');
+        const musica = document.getElementById('miMusica');
+        const filtro = document.getElementById('filtro');
+        const interfazIntro = document.getElementById('interfaz-intro');
+        const btnEnter = document.getElementById('btnEnter');
+        const seccionCortes = document.getElementById('seccion-cortes');
+        const btnMusica = document.getElementById('btn-musica');
+        const topAdmin = document.getElementById('topAdmin');
+
+        function cargarBarberos() {
+            const guardados = localStorage.getItem(STORAGE_BARBERS);
+            if (!guardados) {
+                localStorage.setItem(STORAGE_BARBERS, JSON.stringify(barberosIniciales));
+                return barberosIniciales;
+            }
+            return JSON.parse(guardados);
+        }
+        function guardarBarberos(lista) { localStorage.setItem(STORAGE_BARBERS, JSON.stringify(lista)); }
+        function cargarReservas() { return JSON.parse(localStorage.getItem(STORAGE_RESERVAS) || '[]'); }
+        function guardarReservas(lista) { localStorage.setItem(STORAGE_RESERVAS, JSON.stringify(lista)); }
+        function sesionActual() { return JSON.parse(localStorage.getItem(STORAGE_SESSION) || 'null'); }
+        function showMensaje(texto, titulo = 'AVISO') {
+            document.getElementById('mensajeTitulo').textContent = titulo;
+            document.getElementById('mensajeTexto').innerHTML = texto;
+            document.getElementById('modalMensaje').classList.add('mostrar-modal');
+        }
+        document.getElementById('btnCerrarMensaje').addEventListener('click', () => {
+            document.getElementById('modalMensaje').classList.remove('mostrar-modal');
+        });
+
+        function iniciarPagina() {
+            if (!video.duration || video.duration < 3) {
+                setTimeout(() => { filtro.classList.add('mostrar-capa'); interfazIntro.classList.add('mostrar-intro'); }, 1000);
+            }
+        }
+        video.addEventListener('loadedmetadata', iniciarPagina);
+        video.addEventListener('timeupdate', () => {
+            if (video.duration && video.duration - video.currentTime <= 2) {
+                filtro.classList.add('mostrar-capa'); interfazIntro.classList.add('mostrar-intro');
+            }
+        });
+        setTimeout(() => { filtro.classList.add('mostrar-capa'); interfazIntro.classList.add('mostrar-intro'); }, 4500);
+
+        btnEnter.addEventListener('click', () => {
+            musica.play().catch(() => {});
+            interfazIntro.style.display = 'none';
+            video.classList.add('desenfocar-video');
+            seccionCortes.classList.add('mostrar-cortes');
+            btnMusica.style.display = 'flex';
+            topAdmin.style.display = 'flex';
+            renderTodo();
+        });
+        btnMusica.addEventListener('click', () => musica.paused ? musica.play() : musica.pause());
+
+        function renderTodo() { renderBarberosPublico(); renderCortes(); renderAdminSiAbierto(); }
+
+        function renderBarberosPublico() {
+            const cont = document.getElementById('listaBarberosPublico');
+            cont.innerHTML = cargarBarberos().map(b => `
+                <article class="barber-publico">
+                    <h3>${b.nombre}</h3>
+                    <div class="estado ${b.activo ? 'activo' : 'inactivo'}"><span class="punto"></span>${b.activo ? 'ACTIVO / ATENDIENDO' : 'INACTIVO / NO ATIENDE'}</div>
+                    <p class="horario"><b>Horario:</b> ${b.horario || 'Sin horario colocado'}</p>
+                </article>
+            `).join('');
+        }
+
+        function renderCortes() {
+            const reservas = cargarReservas();
+            const cont = document.getElementById('listaCortes');
+            cont.innerHTML = cortes.map(c => {
+                const reserva = reservas.find(r => r.corteId === c.id);
+                return `
+                <div class="card-corte">
+                    <img src="${c.img}" alt="${c.nombre}" class="foto-corte">
+                    <div class="info-corte">
+                        <h4>${c.nombre}</h4>
+                        <div class="precio">$${c.precio}.00</div>
+                        <p>${c.desc}</p>
+                        <button class="btn-reservar ${reserva ? 'btn-peligro' : ''}" data-corteid="${c.id}">
+                            ${reserva ? 'CANCELAR RESERVACIÓN' : 'RESERVAR CORTE'}
+                        </button>
+                    </div>
+                </div>`;
+            }).join('');
+
+            document.querySelectorAll('[data-corteid]').forEach(btn => {
+                btn.addEventListener('click', () => manejarReserva(btn.dataset.corteid));
+            });
+        }
+
+        let reservaParaCancelar = null;
+
+        function manejarReserva(corteId) {
+            const reservas = cargarReservas();
+            const reserva = reservas.find(r => r.corteId === corteId);
+            if (reserva) {
+                reservaParaCancelar = reserva.id;
+                document.getElementById('modalCancelacion').classList.add('mostrar-modal');
+                return;
+            }
+            abrirReserva(corteId);
+        }
+
+        document.getElementById('btnVolverCancelacion').addEventListener('click', () => {
+            reservaParaCancelar = null;
+            document.getElementById('modalCancelacion').classList.remove('mostrar-modal');
+        });
+
+        document.getElementById('btnConfirmarCancelacion').addEventListener('click', () => {
+            if (!reservaParaCancelar) return;
+            const reservas = cargarReservas();
+            guardarReservas(reservas.filter(r => r.id !== reservaParaCancelar));
+            reservaParaCancelar = null;
+            document.getElementById('modalCancelacion').classList.remove('mostrar-modal');
+            showMensaje('Tu reservación fue cancelada correctamente.<br><b>Cargo por cancelación:</b> $2.00 USD', 'RESERVACIÓN CANCELADA');
+            renderTodo();
+        });
+
+        const modalReserva = document.getElementById('modalReserva');
+        const formReserva = document.getElementById('formReserva');
+        const fechaInput = document.getElementById('fecha');
+        let corteActual = null;
+        fechaInput.min = new Date().toISOString().split('T')[0];
+
+        function abrirReserva(corteId) {
+            corteActual = cortes.find(c => c.id === corteId);
+            document.getElementById('corteSeleccionado').textContent = `Corte: ${corteActual.nombre} - Precio: $${corteActual.precio}.00`;
+            const select = document.getElementById('barberoReserva');
+            const activos = cargarBarberos().filter(b => b.activo);
+            select.innerHTML = activos.length
+                ? activos.map(b => `<option value="${b.id}">${b.nombre} - ${b.horario}</option>`).join('')
+                : '<option value="">No hay barberos activos ahorita</option>';
+            modalReserva.classList.add('mostrar-modal');
+        }
+
+        formReserva.addEventListener('submit', e => {
+            e.preventDefault();
+            const barberos = cargarBarberos();
+            const barbero = barberos.find(b => b.id === document.getElementById('barberoReserva').value);
+            if (!barbero || !barbero.activo) { showMensaje('Ese barbero no está activo ahorita.', 'NO DISPONIBLE'); return; }
+
+            const fecha = document.getElementById('fecha').value;
+            const hora = document.getElementById('hora').value;
+            const fechaHora = new Date(`${fecha}T${hora}`);
+            if (fechaHora <= new Date()) { showMensaje('No puedes reservar una fecha u hora que ya pasó.', 'FECHA NO VÁLIDA'); return; }
+
+            const reservas = cargarReservas();
+            const choque = reservas.find(r => r.barberoId === barbero.id && r.fecha === fecha && r.hora === hora);
+            if (choque) {
+                showMensaje(`${barbero.nombre} no está disponible para esa hora. Elige otra hora o fecha.`, 'HORA OCUPADA');
+                return;
+            }
+            reservas.push({
+                id: Date.now().toString(), corteId: corteActual.id, corteNombre: corteActual.nombre, precio: corteActual.precio,
+                nombre: document.getElementById('nombre').value.trim(), apellido: document.getElementById('apellido').value.trim(),
+                barberoId: barbero.id, barberoNombre: barbero.nombre, fecha, hora, confirmada: false
+            });
+            guardarReservas(reservas);
+            showMensaje(`Reserva lista:<br><b>Corte:</b> ${corteActual.nombre}<br><b>Barbero:</b> ${barbero.nombre}<br><b>Precio:</b> $${corteActual.precio}.00<br><b>Fecha:</b> ${fecha}<br><b>Hora:</b> ${hora}`, 'RESERVA ENVIADA');
+            formReserva.reset(); modalReserva.classList.remove('mostrar-modal'); renderCortes();
+        });
+
+        document.querySelectorAll('[data-cerrar]').forEach(b => b.addEventListener('click', () => document.getElementById(b.dataset.cerrar).classList.remove('mostrar-modal')));
+        document.querySelectorAll('.modal').forEach(m => m.addEventListener('click', e => { if (e.target === m) m.classList.remove('mostrar-modal'); }));
+
+        document.getElementById('abrirAdmin').addEventListener('click', () => {
+            document.getElementById('modalAdmin').classList.add('mostrar-modal');
+            cargarPanelSesion();
+        });
+
+        document.getElementById('btnLoginAdmin').addEventListener('click', () => {
+            const user = document.getElementById('userLogin').value.trim();
+            const pass = document.getElementById('passLogin').value.trim();
+            const barbero = cargarBarberos().find(b => b.usuario === user && b.pass === pass);
+            if (user === 'admin' && pass === 'admin123') {
+                localStorage.setItem(STORAGE_SESSION, JSON.stringify({ tipo: 'admin', nombre: 'Admin General' }));
+            } else if (barbero) {
+                localStorage.setItem(STORAGE_SESSION, JSON.stringify({ tipo: 'barbero', id: barbero.id, nombre: barbero.nombre }));
+            } else { showMensaje('Usuario o contraseña incorrectos.', 'ACCESO DENEGADO'); return; }
+            cargarPanelSesion();
+        });
+
+        function cargarPanelSesion() {
+            const sesion = sesionActual();
+            document.getElementById('loginAdmin').classList.toggle('oculto', !!sesion);
+            document.getElementById('panelAdminContenido').classList.toggle('oculto', !sesion);
+            if (!sesion) return;
+            document.getElementById('adminBienvenida').textContent = `Entraste como: ${sesion.nombre}`;
+            document.getElementById('crearBarberoBox').classList.toggle('oculto', sesion.tipo !== 'admin');
+            renderAdminBarberos();
+        }
+
+        function renderAdminBarberos() {
+            const sesion = sesionActual();
+            let barberos = cargarBarberos();
+            if (sesion.tipo === 'barbero') barberos = barberos.filter(b => b.id === sesion.id);
+            const reservas = cargarReservas();
+            const cont = document.getElementById('adminBarberos');
+            cont.innerHTML = barberos.map(b => {
+                const reservasBarbero = reservas.filter(r => r.barberoId === b.id);
+                const listaReservas = reservasBarbero.length ? reservasBarbero.map(r => `
+                    <div class="reserva-item">
+                        <p><b>Cliente:</b> ${r.nombre} ${r.apellido}</p>
+                        <p><b>Corte:</b> ${r.corteNombre} / $${r.precio}.00</p>
+                        <p><b>Fecha:</b> ${r.fecha} &nbsp; <b>Hora:</b> ${r.hora}</p>
+                        <span class="estado-reserva">${r.confirmada ? 'CONFIRMADA' : 'PENDIENTE'}</span>
+                        ${!r.confirmada ? `<button class="btn-secundario" data-confirmar-reserva="${r.id}">CONFIRMAR RESERVACIÓN</button>` : ''}
+                    </div>
+                `).join('') : '<p class="mensaje">Aún no hay reservaciones para este barbero.</p>';
+
+                return `
+                <div class="admin-card">
+                    <h4>${b.nombre}</h4>
+                    <label>Estado</label>
+                    <select data-estado="${b.id}">
+                        <option value="true" ${b.activo ? 'selected' : ''}>Activo / atendiendo</option>
+                        <option value="false" ${!b.activo ? 'selected' : ''}>Inactivo / no atiende</option>
+                    </select>
+                    <label>Horario visible en la página</label>
+                    <textarea rows="3" data-horario="${b.id}" placeholder="Ej: Lunes de 8:00 AM a 5:00 PM">${b.horario || ''}</textarea>
+                    <button class="btn-secundario" data-guardar="${b.id}">GUARDAR CAMBIOS</button>
+                    <h4 style="margin-top:16px;color:#ff0055;">RESERVACIONES</h4>
+                    ${listaReservas}
+                </div>`;
+            }).join('');
+
+            document.querySelectorAll('[data-guardar]').forEach(btn => btn.addEventListener('click', () => {
+                const id = btn.dataset.guardar;
+                const lista = cargarBarberos();
+                const b = lista.find(x => x.id === id);
+                b.activo = document.querySelector(`[data-estado="${id}"]`).value === 'true';
+                b.horario = document.querySelector(`[data-horario="${id}"]`).value.trim();
+                guardarBarberos(lista);
+                showMensaje('Cambios guardados.', 'LISTO'); renderTodo();
+            }));
+
+            document.querySelectorAll('[data-confirmar-reserva]').forEach(btn => btn.addEventListener('click', () => {
+                const reservas = cargarReservas();
+                const r = reservas.find(x => x.id === btn.dataset.confirmarReserva);
+                if (r) r.confirmada = true;
+                guardarReservas(reservas);
+                showMensaje('Reservación confirmada.', 'CONFIRMADA');
+                renderTodo();
+            }));
+        }
+
+        function renderAdminSiAbierto() {
+            if (document.getElementById('modalAdmin').classList.contains('mostrar-modal')) cargarPanelSesion();
+        }
+
+        document.getElementById('btnCrearBarbero').addEventListener('click', () => {
+            const nombre = document.getElementById('nuevoNombre').value.trim();
+            const usuario = document.getElementById('nuevoUsuario').value.trim();
+            const pass = document.getElementById('nuevoPass').value.trim();
+            if (!nombre || !usuario || !pass) { showMensaje('Llena nombre, usuario y contraseña.', 'FALTAN DATOS'); return; }
+            const lista = cargarBarberos();
+            if (lista.some(b => b.usuario === usuario) || usuario === 'admin') { showMensaje('Ese usuario ya existe.', 'USUARIO REPETIDO'); return; }
+            lista.push({ id: 'b' + Date.now(), nombre, usuario, pass, activo: false, horario: 'Sin horario colocado' });
+            guardarBarberos(lista);
+            document.getElementById('nuevoNombre').value = '';
+            document.getElementById('nuevoUsuario').value = '';
+            document.getElementById('nuevoPass').value = '';
+            showMensaje('Barbero creado correctamente.', 'BARBERO CREADO'); renderTodo();
+        });
+
+        document.getElementById('btnCerrarSesion').addEventListener('click', () => {
+            localStorage.removeItem(STORAGE_SESSION); cargarPanelSesion();
+        });
+    </script>
+</body>
+</html>
